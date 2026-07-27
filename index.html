@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sentry: Photo Match Check</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
+
+  :root{
+    --bg: #0E1416;
+    --panel: #161D20;
+    --panel-2: #1D2529;
+    --line: #2A3438;
+    --text: #E7EEEE;
+    --text-dim: #8CA0A3;
+    --cyan: #5EEAD4;
+    --amber: #F2B84B;
+    --red: #F27E5E;
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+  }
+  h1,h2,h3,.mono{ font-family:'Space Grotesk',sans-serif; }
+
+  .wrap{ max-width:880px; margin:0 auto; padding:32px 20px 80px; }
+
+  header{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:6px; }
+  header .brand{ display:flex; align-items:center; gap:10px; }
+  .dot{ width:10px;height:10px;border-radius:50%;background:var(--cyan); box-shadow:0 0 12px var(--cyan); }
+  header h1{ font-size:22px; font-weight:700; margin:0; letter-spacing:0.2px; }
+  header .sub{ color:var(--text-dim); font-size:13px; }
+
+  .tabs{ display:flex; gap:4px; margin:28px 0 20px; border-bottom:1px solid var(--line); }
+  .tab{
+    padding:10px 4px; margin-right:20px; cursor:pointer; color:var(--text-dim);
+    font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:14px;
+    border-bottom:2px solid transparent; user-select:none;
+  }
+  .tab.active{ color:var(--text); border-bottom-color:var(--cyan); }
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:22px; margin-bottom:16px;
+  }
+  .panel h2{ font-size:15px; margin:0 0 4px; }
+  .panel .desc{ color:var(--text-dim); font-size:13px; margin:0 0 16px; line-height:1.5; }
+
+  .dropzone{
+    border:1.5px dashed var(--line); border-radius:8px; padding:28px;
+    text-align:center; color:var(--text-dim); font-size:13px; cursor:pointer;
+    transition:border-color .15s, background .15s;
+  }
+  .dropzone:hover, .dropzone.drag{ border-color:var(--cyan); background:rgba(94,234,212,0.04); }
+  .dropzone strong{ color:var(--text); }
+  input[type=file]{ display:none; }
+
+  .grid{
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:10px; margin-top:18px;
+  }
+  .thumb{
+    position:relative; aspect-ratio:1; border-radius:8px; overflow:hidden;
+    border:1px solid var(--line); background:var(--panel-2);
+  }
+  .thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .thumb .rm{
+    position:absolute; top:4px; right:4px; width:20px; height:20px; border-radius:50%;
+    background:rgba(10,14,15,0.75); color:var(--text); border:none; font-size:12px;
+    cursor:pointer; line-height:20px; text-align:center;
+  }
+  .thumb .rm:hover{ background:var(--red); }
+
+  .empty{ color:var(--text-dim); font-size:13px; padding:18px 0; text-align:center; }
+
+  .count-row{ display:flex; align-items:center; justify-content:space-between; margin-top:2px; }
+  .count{ font-size:13px; color:var(--text-dim); }
+  .count b{ color:var(--text); }
+
+  .btn{
+    font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:13px;
+    background:var(--cyan); color:#08211D; border:none; border-radius:7px;
+    padding:10px 18px; cursor:pointer;
+  }
+  .btn:disabled{ opacity:0.4; cursor:default; }
+  .btn.ghost{
+    background:transparent; color:var(--text-dim); border:1px solid var(--line);
+  }
+
+  .scan-area{ display:flex; gap:18px; align-items:flex-start; flex-wrap:wrap; }
+  .scan-preview{
+    width:140px; height:140px; border-radius:8px; overflow:hidden; border:1px solid var(--line);
+    background:var(--panel-2); flex-shrink:0; display:flex; align-items:center; justify-content:center;
+    color:var(--text-dim); font-size:12px;
+  }
+  .scan-preview img{ width:100%; height:100%; object-fit:cover; }
+
+  .scanning{ position:relative; overflow:hidden; }
+  .scanning::after{
+    content:''; position:absolute; left:0; right:0; height:2px; background:var(--cyan);
+    box-shadow:0 0 10px var(--cyan); animation:scanline 1.1s linear infinite;
+  }
+  @keyframes scanline{ 0%{top:0} 100%{top:100%} }
+
+  .results{ margin-top:18px; }
+  .result-row{
+    display:flex; align-items:center; gap:14px; padding:12px 0; border-top:1px solid var(--line);
+  }
+  .result-row:first-child{ border-top:none; }
+  .result-row img{ width:56px; height:56px; object-fit:cover; border-radius:6px; border:1px solid var(--line); }
+  .result-info{ flex:1; }
+  .result-label{ font-size:13px; font-weight:600; }
+  .result-meta{ font-size:12px; color:var(--text-dim); }
+  .score{
+    font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:15px; min-width:56px; text-align:right;
+  }
+  .score.high{ color:var(--amber); }
+  .score.mid{ color:var(--text-dim); }
+
+  .threshold-row{ display:flex; align-items:center; gap:12px; margin-top:16px; font-size:12px; color:var(--text-dim); }
+  input[type=range]{ flex:1; accent-color:var(--cyan); }
+
+  .note{
+    font-size:12px; color:var(--text-dim); line-height:1.6; margin-top:18px; padding-top:16px;
+    border-top:1px solid var(--line);
+  }
+  .status{ font-size:12px; color:var(--cyan); margin-top:10px; min-height:16px; }
+
+  .result-row{ cursor:pointer; }
+  .result-row:hover{ background:rgba(94,234,212,0.03); }
+
+  .modal-backdrop{
+    position:fixed; inset:0; background:rgba(4,6,7,0.82); display:flex;
+    align-items:center; justify-content:center; z-index:50; padding:20px;
+  }
+  .modal-backdrop.hidden{ display:none; }
+  .modal{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    max-width:420px; width:100%; padding:20px; max-height:85vh; overflow:auto;
+  }
+  .modal img.full{ width:100%; border-radius:8px; display:block; margin-bottom:14px; }
+  .modal label{ font-size:12px; color:var(--text-dim); display:block; margin:10px 0 4px; }
+  .modal input[type=text]{
+    width:100%; background:var(--panel-2); border:1px solid var(--line); border-radius:6px;
+    padding:9px 10px; color:var(--text); font-size:13px; font-family:'Inter',sans-serif;
+  }
+  .modal-actions{ display:flex; gap:8px; margin-top:16px; justify-content:flex-end; }
+  .modal-close{
+    position:absolute; top:10px; right:14px; background:none; border:none; color:var(--text-dim);
+    font-size:18px; cursor:pointer;
+  }
+  .modal{ position:relative; }
+
+  .backup-row{ display:flex; gap:8px; margin-top:18px; flex-wrap:wrap; }
+  .backup-note{ margin-top:8px; margin-bottom:0; }
+  #importLibInput{ display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      <h1>Sentry</h1>
+    </div>
+    <div class="sub">local photo match checker</div>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="library">Library</div>
+    <div class="tab" data-tab="check">Check a photo</div>
+  </div>
+
+  <!-- LIBRARY TAB -->
+  <div class="tab-content" id="tab-library">
+    <div class="panel">
+      <h2>Your reference photos</h2>
+      <p class="desc">Add your Facebook photos here. This is what any suspect photo will be checked against, so keep it up to date.</p>
+      <div class="dropzone" id="libDrop">
+        <strong>Click to add photos</strong> or drag them here<br>you can add several at once
+      </div>
+      <input type="file" id="libInput" accept="image/*" multiple>
+      <div class="status" id="libStatus"></div>
+      <div class="count-row">
+        <div class="count"><b id="libCount">0</b> photos saved</div>
+        <button class="btn ghost" id="clearLib" style="display:none;">Clear all</button>
+      </div>
+      <div class="grid" id="libGrid"></div>
+      <div class="empty" id="libEmpty">No photos yet. Add some to get started.</div>
+
+      <div class="backup-row">
+        <button class="btn ghost" id="exportLib">Export backup</button>
+        <button class="btn ghost" id="importLibBtn">Import backup</button>
+        <input type="file" id="importLibInput" accept="application/json">
+      </div>
+      <p class="desc backup-note">Export saves your whole library as a small file on your phone. If you switch phones, change browsers, or clear your data, just import that file and everything comes right back. No need to upload your photos again.</p>
+    </div>
+  </div>
+
+  <!-- CHECK TAB -->
+  <div class="tab-content" id="tab-check" style="display:none;">
+    <div class="panel">
+      <h2>Check a suspect photo</h2>
+      <p class="desc">Upload the photo you're suspicious about. It only gets compared against your saved library, this tool doesn't search anywhere else on the internet.</p>
+      <div class="scan-area">
+        <div class="scan-preview" id="scanPreview">no photo</div>
+        <div style="flex:1; min-width:200px;">
+          <div class="dropzone" id="checkDrop" style="padding:18px;">
+            <strong>Click to upload</strong> or drag a photo here
+          </div>
+          <input type="file" id="checkInput" accept="image/*">
+          <div class="status" id="checkStatus"></div>
+        </div>
+      </div>
+
+      <div class="threshold-row">
+        <span>Sensitivity</span>
+        <input type="range" id="threshold" min="50" max="99" value="80">
+        <span id="thresholdVal" class="mono">80%</span>
+      </div>
+
+      <div class="results" id="results"></div>
+      <div class="empty" id="resultsEmpty" style="display:none;">No matches above this sensitivity in your library.</div>
+    </div>
+
+    <div class="note">
+      This tool matches photos by how they look, not by their exact file data. So it can still catch a resized,
+      re-compressed, or lightly cropped copy. A high score is a strong lead worth checking with your own eyes,
+      not final proof, before you file anything like a copyright report.
+    </div>
+  </div>
+
+</div>
+
+<!-- LIGHTBOX MODAL (view full photo / open link) -->
+<div class="modal-backdrop hidden" id="lightbox">
+  <div class="modal">
+    <button class="modal-close" id="lightboxClose">✕</button>
+    <img class="full" id="lightboxImg" src="">
+    <div id="lightboxLabel" style="font-size:13px; color:var(--text-dim);"></div>
+  </div>
+</div>
+
+<!-- EDIT LIBRARY ITEM MODAL -->
+<div class="modal-backdrop hidden" id="editModal">
+  <div class="modal">
+    <button class="modal-close" id="editClose">✕</button>
+    <img class="full" id="editImg" src="">
+    <label>Label</label>
+    <input type="text" id="editLabel" placeholder="e.g. Beach photo, Dec post">
+    <label>Original post link (optional)</label>
+    <input type="text" id="editLink" placeholder="https://facebook.com/...">
+    <div class="modal-actions">
+      <button class="btn ghost" id="editCancel">Cancel</button>
+      <button class="btn" id="editSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'sentry-library-v1';
+let library = []; // {id, label, hash, thumb}
+
+// ---------- storage ----------
+// Uses Claude's window.storage when this runs inside a Claude artifact.
+// Falls back to localStorage when opened as a standalone downloaded file
+// (which is how it behaves once saved to a phone/computer) so data survives refresh.
+const hasClaudeStorage = (typeof window !== 'undefined') && !!window.storage;
+
+async function storageGet(key){
+  if(hasClaudeStorage){
+    try{
+      const res = await window.storage.get(key, false);
+      return res && res.value ? res.value : null;
+    }catch(e){ return null; }
+  }
+  try{ return localStorage.getItem(key); }catch(e){ return null; }
+}
+async function storageSet(key, value){
+  if(hasClaudeStorage){
+    try{ await window.storage.set(key, value, false); return true; }catch(e){ return false; }
+  }
+  try{ localStorage.setItem(key, value); return true; }catch(e){ return false; }
+}
+
+async function loadLibrary(){
+  try{
+    const raw = await storageGet(STORAGE_KEY);
+    library = raw ? JSON.parse(raw) : [];
+  }catch(e){
+    library = [];
+  }
+  renderLibrary();
+}
+async function saveLibrary(){
+  const ok = await storageSet(STORAGE_KEY, JSON.stringify(library));
+  if(!ok) setStatus('libStatus', 'Could not save. Your browser may be blocking storage.', true);
+}
+
+// ---------- hashing (dHash, 8x8 -> 64 bit) ----------
+function fileToImage(file){
+  return new Promise((resolve, reject)=>{
+    const img = new Image();
+    img.onload = ()=> resolve(img);
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function computeHash(img){
+  const w = 9, h = 8;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+
+  const gray = [];
+  for(let i=0; i<w*h; i++){
+    const r=data[i*4], g=data[i*4+1], b=data[i*4+2];
+    gray.push((r+g+b)/3);
+  }
+
+  let bits = '';
+  for(let row=0; row<h; row++){
+    for(let col=0; col<w-1; col++){
+      const left = gray[row*w+col];
+      const right = gray[row*w+col+1];
+      bits += left < right ? '1' : '0';
+    }
+  }
+  return bits; // 64-char string of 0/1
+}
+
+function makeThumb(img, size=280){
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  // center-crop square
+  const s = Math.min(img.width, img.height);
+  const sx = (img.width - s)/2, sy = (img.height - s)/2;
+  ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+  return canvas.toDataURL('image/jpeg', 0.6);
+}
+
+function hammingDistance(a, b){
+  let d = 0;
+  for(let i=0; i<a.length; i++){ if(a[i]!==b[i]) d++; }
+  return d;
+}
+
+function setStatus(id, msg, isError){
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.style.color = isError ? 'var(--red)' : 'var(--cyan)';
+  if(msg){ setTimeout(()=>{ if(el.textContent===msg) el.textContent=''; }, 3500); }
+}
+
+// ---------- library UI ----------
+function renderLibrary(){
+  const grid = document.getElementById('libGrid');
+  const empty = document.getElementById('libEmpty');
+  const clearBtn = document.getElementById('clearLib');
+  document.getElementById('libCount').textContent = library.length;
+  grid.innerHTML = '';
+  if(library.length === 0){
+    empty.style.display = 'block';
+    clearBtn.style.display = 'none';
+    return;
+  }
+  empty.style.display = 'none';
+  clearBtn.style.display = 'inline-block';
+  library.forEach(item=>{
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    div.innerHTML = `<img src="${item.thumb}" alt="${item.label}" data-id="${item.id}"><button class="rm" data-id="${item.id}" title="Remove">✕</button>`;
+    grid.appendChild(div);
+  });
+}
+
+async function addFilesToLibrary(files){
+  setStatus('libStatus', `Processing ${files.length} photo(s)...`);
+  for(const file of files){
+    if(!file.type.startsWith('image/')) continue;
+    try{
+      const img = await fileToImage(file);
+      const hash = computeHash(img);
+      const thumb = makeThumb(img);
+      library.push({
+        id: Date.now() + '-' + Math.random().toString(36).slice(2,8),
+        label: file.name,
+        link: '',
+        hash, thumb
+      });
+    }catch(e){ console.error(e); }
+  }
+  await saveLibrary();
+  renderLibrary();
+  setStatus('libStatus', 'Saved.');
+}
+
+document.getElementById('libDrop').addEventListener('click', ()=> document.getElementById('libInput').click());
+document.getElementById('libInput').addEventListener('change', e=>{
+  if(e.target.files.length) addFilesToLibrary(Array.from(e.target.files));
+  e.target.value = '';
+});
+['dragover','dragleave','drop'].forEach(evt=>{
+  document.getElementById('libDrop').addEventListener(evt, e=>{
+    e.preventDefault();
+    document.getElementById('libDrop').classList.toggle('drag', evt==='dragover');
+    if(evt==='drop' && e.dataTransfer.files.length) addFilesToLibrary(Array.from(e.dataTransfer.files));
+  });
+});
+document.getElementById('libGrid').addEventListener('click', async e=>{
+  const id = e.target.dataset.id;
+  if(!id) return;
+  if(e.target.classList.contains('rm')){
+    library = library.filter(i=>i.id!==id);
+    await saveLibrary();
+    renderLibrary();
+  }else if(e.target.tagName === 'IMG'){
+    openEditModal(id);
+  }
+});
+
+// ---------- edit library item modal ----------
+let editingId = null;
+function openEditModal(id){
+  const item = library.find(i=>i.id===id);
+  if(!item) return;
+  editingId = id;
+  document.getElementById('editImg').src = item.thumb;
+  document.getElementById('editLabel').value = item.label || '';
+  document.getElementById('editLink').value = item.link || '';
+  document.getElementById('editModal').classList.remove('hidden');
+}
+function closeEditModal(){
+  document.getElementById('editModal').classList.add('hidden');
+  editingId = null;
+}
+document.getElementById('editClose').addEventListener('click', closeEditModal);
+document.getElementById('editCancel').addEventListener('click', closeEditModal);
+document.getElementById('editModal').addEventListener('click', e=>{
+  if(e.target.id === 'editModal') closeEditModal();
+});
+document.getElementById('editSave').addEventListener('click', async ()=>{
+  const item = library.find(i=>i.id===editingId);
+  if(item){
+    item.label = document.getElementById('editLabel').value.trim() || item.label;
+    item.link = document.getElementById('editLink').value.trim();
+    await saveLibrary();
+    renderLibrary();
+  }
+  closeEditModal();
+});
+
+// ---------- lightbox ----------
+function openLightbox(thumb, label){
+  document.getElementById('lightboxImg').src = thumb;
+  document.getElementById('lightboxLabel').textContent = label;
+  document.getElementById('lightbox').classList.remove('hidden');
+}
+document.getElementById('lightboxClose').addEventListener('click', ()=>{
+  document.getElementById('lightbox').classList.add('hidden');
+});
+document.getElementById('lightbox').addEventListener('click', e=>{
+  if(e.target.id === 'lightbox') document.getElementById('lightbox').classList.add('hidden');
+});
+document.getElementById('clearLib').addEventListener('click', async ()=>{
+  if(!confirm('Remove all saved photos from your library?')) return;
+  library = [];
+  await saveLibrary();
+  renderLibrary();
+});
+
+// ---------- export / import backup ----------
+document.getElementById('exportLib').addEventListener('click', ()=>{
+  if(library.length === 0){
+    setStatus('libStatus', 'Nothing to export yet.', true);
+    return;
+  }
+  const blob = new Blob([JSON.stringify(library)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0,10);
+  a.href = url;
+  a.download = `sentry-library-backup-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  setStatus('libStatus', 'Backup file downloaded.');
+});
+
+document.getElementById('importLibBtn').addEventListener('click', ()=>{
+  document.getElementById('importLibInput').click();
+});
+document.getElementById('importLibInput').addEventListener('change', async e=>{
+  const file = e.target.files[0];
+  e.target.value = '';
+  if(!file) return;
+  try{
+    const text = await file.text();
+    const imported = JSON.parse(text);
+    if(!Array.isArray(imported)) throw new Error('bad format');
+
+    // merge by id, skip duplicates already in library
+    const existingIds = new Set(library.map(i=>i.id));
+    let added = 0;
+    imported.forEach(item=>{
+      if(item && item.id && item.hash && item.thumb && !existingIds.has(item.id)){
+        library.push(item);
+        existingIds.add(item.id);
+        added++;
+      }
+    });
+    await saveLibrary();
+    renderLibrary();
+    setStatus('libStatus', `Imported ${added} photo(s) from backup.`);
+  }catch(err){
+    console.error(err);
+    setStatus('libStatus', 'Could not read that backup file.', true);
+  }
+});
+
+// ---------- check UI ----------
+let currentHash = null;
+
+async function runCheck(file){
+  setStatus('checkStatus', 'Scanning...');
+  const preview = document.getElementById('scanPreview');
+  preview.classList.add('scanning');
+  try{
+    const img = await fileToImage(file);
+    currentHash = computeHash(img);
+    preview.innerHTML = `<img src="${URL.createObjectURL(file)}">`;
+    renderResults();
+    setStatus('checkStatus', 'Done.');
+  }catch(e){
+    console.error(e);
+    setStatus('checkStatus', 'Could not read that image.', true);
+  }
+  preview.classList.remove('scanning');
+}
+
+function renderResults(){
+  const resultsEl = document.getElementById('results');
+  const emptyEl = document.getElementById('resultsEmpty');
+  resultsEl.innerHTML = '';
+  if(!currentHash || library.length === 0){
+    emptyEl.style.display = library.length===0 ? 'none' : 'block';
+    emptyEl.textContent = library.length===0 ? '' : 'No matches above this sensitivity in your library.';
+    return;
+  }
+  const threshold = Number(document.getElementById('threshold').value);
+  const scored = library.map(item=>{
+    const dist = hammingDistance(currentHash, item.hash);
+    const similarity = Math.round((1 - dist/64) * 100);
+    return {...item, similarity};
+  }).filter(r => r.similarity >= threshold)
+    .sort((a,b)=> b.similarity - a.similarity);
+
+  if(scored.length === 0){
+    emptyEl.style.display = 'block';
+    return;
+  }
+  emptyEl.style.display = 'none';
+  scored.forEach(r=>{
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    const scoreClass = r.similarity >= 90 ? 'high' : 'mid';
+    row.innerHTML = `
+      <img src="${r.thumb}">
+      <div class="result-info">
+        <div class="result-label">${r.label}</div>
+        <div class="result-meta">${r.link ? 'tap to open original post' : 'tap to view full photo'}</div>
+      </div>
+      <div class="score ${scoreClass}">${r.similarity}%</div>
+    `;
+    row.addEventListener('click', ()=>{
+      if(r.link){ window.open(r.link, '_blank'); }
+      else{ openLightbox(r.thumb, r.label); }
+    });
+    resultsEl.appendChild(row);
+  });
+}
+
+document.getElementById('checkDrop').addEventListener('click', ()=> document.getElementById('checkInput').click());
+document.getElementById('checkInput').addEventListener('change', e=>{
+  if(e.target.files[0]) runCheck(e.target.files[0]);
+  e.target.value = '';
+});
+['dragover','dragleave','drop'].forEach(evt=>{
+  document.getElementById('checkDrop').addEventListener(evt, e=>{
+    e.preventDefault();
+    document.getElementById('checkDrop').classList.toggle('drag', evt==='dragover');
+    if(evt==='drop' && e.dataTransfer.files[0]) runCheck(e.dataTransfer.files[0]);
+  });
+});
+document.getElementById('threshold').addEventListener('input', e=>{
+  document.getElementById('thresholdVal').textContent = e.target.value + '%';
+  renderResults();
+});
+
+// ---------- tabs ----------
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.tab-content').forEach(c=>c.style.display='none');
+    document.getElementById('tab-' + tab.dataset.tab).style.display = 'block';
+  });
+});
+
+loadLibrary();
+</script>
+</body>
+</html>
